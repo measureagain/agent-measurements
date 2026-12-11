@@ -10,7 +10,7 @@ I counted two outcomes. A new chat can repeat a request, decision, plan or fix t
 
 Use Node.js 24 and Python 3.12. Pass the local paths to the session catalog parsers, session state, edit log, installed Transformers.js module entry point, and the cached embedding model. The export reads the session history and today's session metadata. It retains timestamped user prompts from the session logs or native transcripts. The source adapters for OpenCode and Gemini provide untimed turns for the retrospective judges when the source was last updated before the end of the period.
 
-Use a fresh directory outside version control for each period. Set its permissions to 700 before running. Set `CLAUDE_USAGE_CHECK` to your local plan-usage checker, or provide a current usage snapshot in the private run directory as described below. Sign into the three provider CLIs. The Gemini runner uses Antigravity and Bubblewrap. It mounts `$RUN_DIR/agy-state` in place of the usual Gemini state directory so its experiment transcripts stay private. It uses the machine's existing Antigravity sign-in. Do not make the model's working directory a repository. Samples, evidence, inputs, votes, responses, and provider output belong in the private directory. Only publish aggregate counts and paraphrased examples after a privacy scan.
+Use a fresh directory outside version control for each period. Set its permissions to 700 before running. Set `CLAUDE_USAGE_CHECK` to your local plan-usage checker, or provide a current usage snapshot in the private run directory as described below. Sign into the three provider CLIs. The Gemini runner uses Antigravity and Bubblewrap. It mounts a temporary directory inside the private run in place of the usual Gemini state directory and hides the rest of the user directory. It uses the machine's existing Antigravity sign-in. Each call gets a fresh state directory. The runner disables Codex shell, web, plugins and subagents and rejects tool events. Claude runs with no tools or external tool servers. Do not make the model's working directory a repository. Samples, evidence, inputs, votes, responses, and provider output belong in the private directory. Only publish aggregate counts and paraphrased examples after a privacy scan.
 
 ```sh
 umask 077
@@ -26,7 +26,7 @@ python3 models.py "$RUN_DIR" detect
 python3 models.py "$RUN_DIR" score
 ```
 
-Pass one `--shared-file` for each private repo-relative filename you exclude by rule. Use ISO 8601 dates with offsets. The start is inclusive and the end is exclusive. For Claude, refresh the five-hour and weekly usage snapshot before it expires. It must contain both percentages. If either reaches 90%, pause Claude calls. A GPT-only run cannot supply the three-family consensus. Use `--model` to run one named model and `--max-batches` to bound new calls. The runner keeps successful batches and retries failed batches on the next invocation. Finish judges before launching the checker.
+Pass one `--shared-file` for each private repo-relative filename you exclude by rule. Use ISO 8601 dates with offsets. The start is inclusive and the end is exclusive. For Claude, refresh the five-hour and weekly usage snapshot before it expires. It must contain both percentages. If either reaches 90%, pause Claude calls. A GPT-only run cannot supply the three-family consensus. Use `--model` to run one named model and `--max-batches` to bound new calls. The runner keeps successful batches and retries failed batches on the next invocation. The checker can run during judging and append newly available votes on its next pass. Use one runner per phase and model at a time.
 
 ## Candidate selection
 
@@ -40,7 +40,7 @@ Above 300 candidates, group pairs by edit evidence (shared within 30 minutes, ot
 
 ## Judges and detectors
 
-Three judges read the later history. They label each outcome separately. Each definite vote needs quotes from both chats. The script checks exact substrings and the fourth model checks whether they support the vote. Two matching verified votes give a label. Agreement reports pairwise agreement and full agreement among cases with three valid votes. A missing label stays unknown.
+Three judges read the later history. They label each outcome separately. Each definite vote needs quotes from both chats. The script finds exact substrings in both chats. The fourth model independently checks whether each quote appears in its extracted transcript span. The original judges decide the labels. Two matching verified votes give a label. The report distinguishes raw and verified pairwise agreement and includes full agreement among cases with three votes. A missing label stays unknown.
 
 Detectors receive the new first prompt plus the older chats' titles, last prompts and previously edited files. Opening-line titles are used because saved title changes lack complete timestamps. Embedding alone suggests the highest match at or above 0.42. The file method adds 0.08 if the first prompt names a retained path or an unambiguous basename the older chat already edited. Both use the same threshold. The experiment never uses future file edits to predict. A suggestion to an unlabelled pair stays unclassified.
 
@@ -52,7 +52,7 @@ Detectors receive the new first prompt plus the older chats' titles, last prompt
 
 Claude and GPT choices use their low-latency, general-purpose and high-capability tiers. The Gemini tiers use Hydrogen, Carbon and Neon with increasing reasoning effort. The CLI exposes Argon as a separate judge ID. The CLI does not report the orchestrator's internal routing. The judges use different model IDs from the detectors in their family. GPT-6 Sol checks the quotes.
 
-The report gives counts on judged pairs and leaves unclassified hints visible. For model batches, seconds per decision are elapsed call seconds divided by returned decisions. This measures throughput under batching. Cached-embedding ranking time and the embedding pass are reported separately. CLI-reported costs are estimates where supplied. A subscription call without cost data has unknown per-call cost. Token counts from the CLI are recorded when present.
+The report gives counts on judged pairs and leaves unclassified hints visible. Each model detector gets one opening per call. Its seconds per decision average the elapsed time of calls that returned a valid decision. Cached-embedding ranking time and the embedding pass are reported separately. CLI-reported costs are estimates where supplied. A subscription call without cost data has unknown per-call cost. Token counts from the CLI are recorded when present.
 
 ```sh
 python3 experiment.py --self-check

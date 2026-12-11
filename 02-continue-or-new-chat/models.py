@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Run synthetic probes, blinded model calls and scoring. Outputs go to the private directory."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
@@ -10,6 +9,7 @@ import re
 import shutil
 import statistics
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 
 from experiment import append, file_hint, private_directory, rows, save, stamp
@@ -68,7 +68,7 @@ def judge_cases(private, pairs, context, sessions):
                "same_file_edits": evidence, "commit_subjects": history}
 
 
-def command(private, model):
+def command(model, profile):
     if model.startswith("claude-"):
         candidates = sorted(Path.home().glob(".vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude"),
                             key=lambda p: p.stat().st_mtime)
@@ -77,15 +77,17 @@ def command(private, model):
                 "--settings", '{"disableAllHooks":true}', "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'], {}
     if model.startswith("gpt-"):
         return ["codex", "exec", "--ephemeral", "--json", "--skip-git-repo-check", "-s", "read-only",
+                "--ignore-user-config", "--disable", "shell_tool", "--disable", "unified_exec",
+                "--disable", "multi_agent", "--disable", "plugins", "-c", 'web_search="disabled"',
                 "-c", "model_reasoning_effort=low", "-m", model, "-"], {}
-    profile = private / "agy-state"
-    profile.mkdir(exist_ok=True)
-    cwd = private / "runner"
+    home = Path.home()
+    exe = Path(shutil.which("agy") or "agy").resolve(strict=True)
     return [
-        "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-        "--bind", str(profile), str(Path.home() / ".gemini"),
-        "--tmpfs", "/tmp", "--chdir", str(cwd), "--die-with-parent",
-        "agy", "--mode", "plan", "--disable-slash-commands", "--model", model,
+        "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", str(home),
+        "--dir", str(home / ".config"), "--ro-bind", str(home / ".config/antigravity"), str(home / ".config/antigravity"),
+        "--bind", str(profile), str(home / ".gemini"), "--ro-bind", str(exe), str(exe),
+        "--tmpfs", "/tmp", "--dir", "/tmp/experiment", "--chdir", "/tmp/experiment", "--die-with-parent",
+        str(exe), "--mode", "plan", "--disable-slash-commands", "--model", model,
         "--input-format", "stream-json", "--output-format", "stream-json",
     ], {}
 
@@ -93,6 +95,9 @@ def command(private, model):
 def decode(model, output):
     if model.startswith("gpt-"):
         events = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+        if any(e.get("item", {}).get("type") not in (None, "agent_message", "reasoning", "plan")
+               for e in events):
+            raise ValueError("A tool event occurred in the Codex run.")
         answer = next((e["item"]["text"] for e in reversed(events)
                        if e.get("type") == "item.completed" and e["item"]["type"] == "agent_message"), "")
         usage = next((e["usage"] for e in reversed(events) if e.get("type") == "turn.completed"), None)
@@ -130,11 +135,8 @@ def validate_answer(stage, records, data):
         return len(records) == 1 and set(records[0]) == {"case", "continue_in"} and records[0]["case"] == case["case"] and (
             records[0]["continue_in"] is None or records[0]["continue_in"] in [r["id"] for r in case["older"]]
         )
-    expected = {(case["pair"], vote["judge"], label) for case in data for vote in case["votes"]
-                for label in ("A", "B") if label in vote}
-    return len(records) == len(expected) and all(
-        set(r) >= {"pair", "judge", "label", "valid"} and type(r["valid"]) is bool for r in records
-    ) and {(r["pair"], r["judge"], r["label"]) for r in records} == expected
+    return len(records) == len(data) and all(r.get("index") == i and type(r.get("valid")) is bool
+                                              for i, r in enumerate(records))
 
 
 def usage_check(private):
@@ -152,7 +154,9 @@ def usage_check(private):
         raise OSError("Claude quota snapshot is stale.")
     utilization = {k: v["utilization"] for k, v in windows.items()}
     append(private / "quota.jsonl", {"checked": time.time(), "used_percent": utilization})
-    if not utilization or max(utilization.values()) >= 90:
+    if not {"five_hour", "seven_day"} <= utilization.keys():
+        raise OSError("Claude quota snapshot lacks one of the two required windows.")
+    if max(utilization.values()) >= 90:
         raise OSError("Pause Claude calls and follow the usage-saver workflow.")
 
 
@@ -165,24 +169,39 @@ def call(private, stage, model, instruction, data, key):
     try:
         if model.startswith("claude-"):
             usage_check(private)
-        cmd, env = command(private, model)
-        attempted = True
         cwd = private / "runner"
         cwd.mkdir(exist_ok=True)
-        wire = instruction + "\n\n" + json.dumps(data, ensure_ascii=False)
+        lookup = []
+        wire_data = data
+        if stage == "verify":
+            wire_data = []
+            for case in data:
+                for vote in case["votes"]:
+                    for label in ("A", "B"):
+                        if label not in vote:
+                            continue
+                        lookup.append({"pair": case["pair"], "judge": vote["judge"], "label": label})
+                        wire_data.append({"index": len(lookup) - 1,
+                                          "quotes": [{k: e[k] for k in ("chat", "quote", "span")}
+                                                     for e in vote["evidence"] if e["label"] == label]})
+        wire = instruction + "\n\n" + json.dumps(wire_data, ensure_ascii=False)
         if model.startswith("gemini-"):
             wire = json.dumps({"event": "user", "message": {"content": wire}}) + "\n"
-        process = subprocess.run(cmd, input=wire,
-                                 cwd=cwd, env={**os.environ, **env}, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                 text=True, timeout=240)
+        with TemporaryDirectory(dir=private) as profile:
+            cmd, env = command(model, profile)
+            attempted = True
+            process = subprocess.run(cmd, input=wire, cwd=cwd, env={**os.environ, **env},
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=240)
         stdout, stderr = process.stdout, process.stderr
         response, usage, cost = decode(model, stdout)
         if process.returncode:
             raise ValueError(f"Runner exit {process.returncode}")
         result = parse_answer(response)
-        if not validate_answer(stage, result, data):
+        if not validate_answer(stage, result, wire_data):
             result = None
             raise ValueError("Response did not match the cases and stage schema.")
+        if stage == "verify":
+            result = [{**record, "valid": reply["valid"]} for record, reply in zip(lookup, result, strict=True)]
     except (OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.TimeoutExpired) as error:
         problem = type(error).__name__
         save(private / f"{key}.error.json", {"stdout": stdout, "stderr": stderr, "error": str(error)})
@@ -237,19 +256,33 @@ def load_results(private, stage, models, id_key):
 def verify_cases(private, cases):
     votes = load_results(private, "judge", JUDGES, "pair")
     for c in cases:
-        valid = []
+        definite = []
         for model in JUDGES:
             vote = votes[model].get(c["pair"], {})
-            labels = [label for label in ("A", "B") if type(vote.get(label)) is bool and quotes_exist(vote, c, label)]
-            if labels:
-                valid.append({"judge": model, **{label: vote[label] for label in labels}, "evidence": vote["evidence"]})
-        if valid:
-            yield {"pair": c["pair"], "X": c["X"], "Y": c["Y"], "same_file_edits": c["same_file_edits"], "votes": valid}
+            labels = [label for label in ("A", "B") if type(vote.get(label)) is bool]
+            if not labels:
+                continue
+            evidence = []
+            for e in vote.get("evidence", []):
+                if not isinstance(e, dict) or e.get("label") not in labels:
+                    continue
+                chat, quote = e.get("chat"), e.get("quote")
+                if chat not in ("X", "Y") or not isinstance(quote, str) or not quote.strip():
+                    continue
+                span = ""
+                for turn in c[chat]:
+                    if (offset := turn["text"].find(quote)) >= 0:
+                        span = turn["text"][max(0, offset - 60):offset + len(quote) + 60]
+                        break
+                evidence.append({"chat": chat, "label": e["label"], "quote": quote, "span": span})
+            definite.append({"judge": model, **{label: vote[label] for label in labels}, "evidence": evidence})
+        if definite:
+            yield {"pair": c["pair"], "votes": definite}
 
 
 def score(private, cases, pairs, context):
     votes = load_results(private, "judge", JUDGES, "pair")
-    checks = {(r["pair"], r["judge"], r["label"]) for path in private.glob(f"verify_{CHECKER}_*.json")
+    checks = {(r["pair"], r["judge"], r["label"]) for path in private.glob(f"checked-quotes_{CHECKER}_*.json")
               if not path.name.endswith(".error.json") for r in read_json(path)
               if r.get("valid") is True and all(isinstance(r.get(k), str) for k in ("pair", "judge", "label"))}
     labels = {}
@@ -278,7 +311,7 @@ def score(private, cases, pairs, context):
     by_x = {}
     for p in eligible:
         by_x.setdefault(p["x"], []).append(p)
-    measured = load_results(private, "detect", DETECTORS, "case")
+    measured = load_results(private, "blind-detect", DETECTORS, "case")
     methods = ("embedding", "embedding and files", *DETECTORS)
     results = {}
     sampled = {pair["x"] for pair in pairs}
@@ -300,17 +333,20 @@ def score(private, cases, pairs, context):
                 if y is not None and y not in {p["id"] for p in c["older"]}:
                     continue
             else:
-                known_files = file_hint(c["first_prompt"], {f for y in c["older"] for f in y["files"]})
-                files = {y["id"]: y["files"] for y in c["older"]}
-                ranked = [(p["cosine"] + (0.08 if method == "embedding and files"
-                           and known_files.intersection(files[p["y"]]) else 0), p["y"]) for p in by_x.get(x, [])]
+                matching = set()
+                if method == "embedding and files":
+                    known_files = file_hint(c["first_prompt"], {f for y in c["older"] for f in y["files"]})
+                    matching = {y["id"] for y in c["older"] if known_files.intersection(y["files"])}
+                ranked = [(p["cosine"] + 0.08 * (p["y"] in matching), p["y"]) for p in by_x.get(x, [])]
                 best = max(ranked, default=(0, None))
                 y = best[1] if best[0] >= 0.42 else None
                 times.append(time.perf_counter() - start)
             hints[x] = f"{x}:{y}" if y is not None else None
         suggested = {key for key in hints.values() if key is not None}
-        completed = [r for r in logs if r.get("stage") == "detect" and r.get("model") == method and not r.get("error")]
+        completed = [r for r in logs if r.get("stage") == "detect" and r.get("model") == method and not r.get("error")
+                     and r.get("batch", "").startswith("blind-detect_")]
         cost = [r["reported_usd"] for r in completed if r.get("reported_usd") is not None]
+        tokens = [total_tokens(r.get("tokens")) for r in completed]
         benchmarkable = {key for key in positives if key.split(":", 1)[0] in hints}
         results[method] = {"decisions": len(hints), "hints": len(suggested), "verified positive pairs available": len(benchmarkable),
                            "overlaps caught": len(suggested & positives), "false hints": len(suggested & negatives),
@@ -321,11 +357,28 @@ def score(private, cases, pairs, context):
                            "sample-positive weight available": sum(p["weight"] for p in pairs if p["key"] in benchmarkable),
                            "seconds_per_decision": sum(r["seconds"] for r in completed) / len(hints) if completed and hints else
                            statistics.mean(times) if times else None,
-                            "reported_usd_per_decision": (sum(cost) / len(hints) if costs_complete(cost, completed, hints)
+                           "tokens_per_decision": sum(tokens) / len(hints) if tokens and all(t is not None for t in tokens)
+                           and hints else None,
+                           "reported_usd_per_decision": (sum(cost) / len(hints) if costs_complete(cost, completed, hints)
                                                          else 0 if method not in DETECTORS else None)}
-    save(private / "scores.json", {"agreement": agreement, "detectors": results, "consensus": {
-        l: {str(v): sum(outcomes[l] is v for outcomes in labels.values()) for v in (True, False, None)} for l in ("A", "B")
-    }})
+    save(private / "scores.json", {
+        "agreement": agreement, "detectors": results,
+        "verified_positive_on_both": sum(all(v is True for v in row.values()) for row in labels.values()),
+        "both_outcomes_known": sum(all(v is not None for v in row.values()) for row in labels.values()),
+        "verified_judge_votes": len(checks),
+        "consensus": {l: {str(v): sum(outcomes[l] is v for outcomes in labels.values()) for v in (True, False, None)}
+                      for l in ("A", "B")},
+    })
+
+
+def total_tokens(usage):
+    if not isinstance(usage, dict):
+        return None
+    if isinstance(usage.get("total_tokens"), int):
+        return usage["total_tokens"]
+    if isinstance(usage.get("input_tokens"), int) and isinstance(usage.get("output_tokens"), int):
+        return sum(usage.get(k, 0) for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    return None
 
 
 def costs_complete(cost, completed, hints):
@@ -351,7 +404,10 @@ def main():
     p.add_argument("stage", choices=["probe", "judge", "verify", "detect", "score"])
     p.add_argument("--model")
     p.add_argument("--max-batches", type=int)
+    p.add_argument("--start-index", type=int, default=0)
+    p.add_argument("--stop-index", type=int)
     p.add_argument("--family", choices=["claude", "gpt", "gemini"])
+    p.add_argument("--priority-near", action="store_true", help="Run judge batches with 30-minute edit evidence first.")
     opts = p.parse_args()
     private, stage = private_directory(opts.private), opts.stage
     if stage == "probe":
@@ -377,13 +433,14 @@ def main():
                 score(private, cases, pairs, context)
                 return
             jobs = JUDGES if stage == "judge" else (CHECKER,)
-            inputs = batches(cases if stage == "judge" else verify_cases(private, cases))
+            inputs = batches(cases) if stage == "judge" else batches(verify_cases(private, cases), cap=30_000, count=8)
     if opts.model and opts.model not in jobs:
         p.error("That model does not belong to the requested stage.")
     model_ids = (opts.model,) if opts.model else tuple(m for m in jobs if not opts.family or m.startswith(opts.family + "-"))
     instruction = prompts()[{"probe": "Probe", "judge": "Judge", "verify": "Checker", "detect": "Detector"}[stage]]
     # Freeze identical batches across providers and on resumption.
-    plan_file = private / f"{stage}-batches.json"
+    prefix = {"detect": "blind-detect", "verify": "checked-quotes"}.get(stage, stage)
+    plan_file = private / f"{prefix}-batches.json"
     if stage not in ("probe", "verify") and plan_file.exists():
         inputs = read_json(plan_file)
     else:
@@ -399,10 +456,14 @@ def main():
                 inputs = existing + additions
             save(plan_file, inputs)
 
+    indexed = list(enumerate(inputs))[opts.start_index:opts.stop_index]
+    if stage == "judge" and opts.priority_near:
+        indexed.sort(key=lambda entry: not any(c["same_file_edits"] for c in entry[1]))
+
     def run_model(model):
         attempted = succeeded = oversized = consecutive_errors = 0
-        for i, batch in enumerate(inputs):
-            key = f"{stage}_{model}_{i:04d}"
+        for i, batch in indexed:
+            key = f"{prefix}_{model}_{i:04d}"
             if (private / f"{key}.json").exists():
                 continue
             limit = CAP if stage == "detect" else 300_000
@@ -427,9 +488,9 @@ def main():
         return model, attempted, succeeded, oversized
 
     # Default to one model at a time so a subscription account sees one outstanding call.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        for model, attempted, succeeded, oversized in pool.map(run_model, model_ids):
-            print(f"{model}: {succeeded}/{attempted} new batches returned JSON, {oversized} oversized")
+    for model in model_ids:
+        model, attempted, succeeded, oversized = run_model(model)
+        print(f"{model}: {succeeded}/{attempted} new batches returned JSON, {oversized} oversized", flush=True)
 
 
 if __name__ == "__main__":
