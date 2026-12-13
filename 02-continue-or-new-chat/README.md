@@ -4,7 +4,7 @@ I run several coding chats at once. Sometimes the new chat repeats work I alread
 
 I counted two outcomes. A new chat can repeat a request, decision, plan or fix the older chat had already settled. Two chats can also edit the same file within 30 minutes for the same work. A shared file can be a coincidence. In one rewritten example, a chat made a text box resizable while another added keyboard navigation. Both changed the text box code.
 
-[Run report](reports/2026-12-11.md) · [Prompts](prompt.md)
+[Summary of findings](reports/summary.md) · [Run report](reports/2026-12-11.md) · [Prompts](prompt.md)
 
 Later trials compare finished work with and without the earlier chat: [folder picker](reports/picker.md), [routing decision](reports/routing.md) [routing with lookup](reports/retrieval.md) and [a new task after a long chat](reports/followup.md).
 
