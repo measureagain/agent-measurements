@@ -54,10 +54,31 @@ python3 -B reverse.py "$RUN_DIR" --edits "$EDIT_LOG"
 
 I used only timestamped replies and earlier edits, allowing an extra second for edits logged with whole-second timestamps. I reused the original edit exclusions and counted each relative path once per chat. Among the 117 delayed messages, the original chat had eligible file history for 80 and timed replies for 92. Each added field uses BM25 and the same reciprocal rank formula. Equal scores share rank within that field. Missing or unmatched fields give no vote. I tried the filename rule after seeing the path results. These comparisons reuse the same sample.
 
+## Does a short summary help search?
+
+I tested a summary made by copying excerpts. The script keeps up to 160 characters each from the first and latest requests, the latest reply and the latest sentences with English words suggesting completed work, a decision or unfinished work. It removes identical excerpts. A new message updates only its own chat. A sentence can mention a decision without recording one. No model wrote or checked the summaries.
+
+I also tried grouping my messages and the assistant's timed replies in one searchable record per chat. Previously I ranked them separately and combined their ranks. Both the summary and the full record use the same word search and time of my last message. After comparing those results I tried combining their rankings with the same reciprocal rank formula.
+
+| Search | First, 679 queries | First after a break, 117 queries | Among first five after a break, 117 queries |
+|---|---:|---:|---:|
+| My messages only | 288 | 40 | 77 |
+| Summary | 323 | 38 | 79 |
+| Full record | 365 | 51 | 90 |
+| Combined rankings | 384 | 46 | 91 |
+
+After a break, replacing the full record with the summary corrected ten first choices and spoiled 23. For the first qualifying break per chat, the summary found 19 of 71 first, compared with 22 for the full record and 22 for the combined rankings. Counting the first qualifying follow-up per chat regardless of delay gave a different result. The summary found 67 of 159 first, the full record 52 and the combination 68. These are repeated comparisons on the same history.
+
+Across 586 chats the final excerpts occupied 197,090 characters compared with 5,911,488 characters processed through the replay. That measures text length. It does not measure index size. The 6,982 in-memory summary updates took a median of 0.04 ms each and 95% took at most 0.39 ms.
+
+Ranking the summary records took a median of 0.61 ms per query, compared with 1.33 ms for the full records. The 95th percentiles were 3.25 and 5.70 ms. I alternated their order. Both searches used word counts updated as messages arrived. Neither reread transcripts at query time. These timings exclude loading, choosing eligible chats, preparing the query and recency order, and any later investigation.
+
+To repeat, use the same command with `--edits` above. The summary and full record comparisons use timed messages only. The file log is for the separate edit checks.
+
 ### I did not check
 
 - How often a suggestion would interrupt a genuinely new task.
 - Whether continuing would improve the finished work.
-- How search over individual passages or generated summaries compare on this sample.
+- How search over individual passages or model-written summaries compare on this sample.
 
 I assumed: The chat I used is a useful search target. I can switch topics inside a chat or have several chats that would work.

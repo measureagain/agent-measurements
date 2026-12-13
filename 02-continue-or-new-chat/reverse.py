@@ -5,6 +5,7 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -91,7 +92,52 @@ def match_points(pool, docs, query):
     return Counter({y: 1/(10+places[v]) for y, v in scores.items()})
 
 
+class Summaries:
+    """Update only the chat receiving a message. Keep excerpts in memory."""
+    cues = {
+        "work": r"added|implemented|fixed|changed|built|removed|updated|committed",
+        "decision": r"decided|agreed|chose|chosen|settled|will use|keep using",
+        "open": r"remaining|pending|blocked|still need|next step|did not check|unresolved",
+    }
+
+    def __init__(self):
+        self.slots = defaultdict(dict)
+        self.index = {}
+        self.length = Counter()
+        self.elapsed = []
+
+    def update(self, sid, role, text):
+        start = time.perf_counter()
+        slots = self.slots[sid]
+        self.length[sid] += len(text)
+        clean = " ".join(text.split())
+        if role == "user":
+            slots.setdefault("first", clean[:160])
+        slots[role] = clean[:160]
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+            for key, cue in self.cues.items():
+                if (key != "work" or role == "reply") and re.search(r"\b(" + cue + r")\b", sentence, re.I):
+                    slots[key] = sentence.strip()[:160]
+        summary = " ".join(dict.fromkeys(slots.values()))
+        assert len(summary) <= 965
+        self.index[sid] = Counter(words(summary))
+        self.elapsed.append(time.perf_counter() - start)
+
+    def report(self):
+        sizes = [len(" ".join(dict.fromkeys(s.values()))) for s in self.slots.values()]
+        print("chats, source and summary characters", len(sizes), self.length.total(), sum(sizes))
+        print("updates, median and p95 ms", len(self.elapsed), statistics.median(self.elapsed)*1000,
+              sorted(self.elapsed)[math.ceil(0.95*len(self.elapsed))-1]*1000)
+
+
+def words(p):
+    return re.findall(r'\w{3,}', p.casefold())
+
+
 def replay(rows, vectors, start, end, extra=None):
+    summaries = Summaries()
+    full = defaultdict(Counter)
+    timings = defaultdict(list)
     fields = {k: defaultdict(Counter) for k in ("file", "reply")}
     activity = {}
     files = set()
@@ -100,8 +146,6 @@ def replay(rows, vectors, start, end, extra=None):
     event = next(pending, None)
     history = defaultdict(list)
     docs = defaultdict(Counter)
-    def words(p):
-        return re.findall(r'\w{3,}', p.casefold())
 
     seen = set()
     cases = []
@@ -117,6 +161,8 @@ def replay(rows, vectors, start, end, extra=None):
                     fields[kind][sid].update(words(re.sub(r"([a-z])([A-Z])", r"\1 \2", text)))
             else:
                 fields[kind][sid].update(words(text))
+                full[sid].update(words(text))
+                summaries.update(sid, kind, text)
             event = next(pending, None)
         block = list(block)
         for _, x, folder, prompt in block:
@@ -139,14 +185,17 @@ def replay(rows, vectors, start, end, extra=None):
             recent = rank({y:history[y][-1][0] for y in pool})
 
             query = set(words(prompt))
-            avg = statistics.mean(docs[y].total() for y in pool) or 1
-            weights = {w: math.log((len(pool)+1)/(0.5+sum(w in docs[y] for y in pool))) for w in query}
+            def search(index):
+                avg = statistics.mean(index[y].total() for y in pool) or 1
+                weights = {w: math.log((len(pool)+1)/(0.5+sum(w in index[y] for y in pool))) for w in query}
 
-            def bm25(d):
-                norm = 0.3 + 0.9*d.total()/avg
-                return sum(weights[w]*d[w]*2.2/(d[w]+norm) for w in query if d[w])
+                def bm25(d):
+                    norm = 0.3 + 0.9*d.total()/avg
+                    return sum(weights[w]*d[w]*2.2/(d[w]+norm) for w in query if d[w])
 
-            lexical = rank({y: bm25(docs[y]) for y in pool})
+                return rank({y: bm25(index[y]) for y in pool})
+
+            lexical = search(docs)
             methods = dict(recent=recent, words=lexical)
             if vectors:
                 q = vectors[prompt[:300]]
@@ -167,12 +216,23 @@ def replay(rows, vectors, start, end, extra=None):
             methods['recent_words'] = combine([recent, lexical])
             named = set()
             if extra is not None:
+                # Alternate measurement order across queries.
+                indexes = [('full', full), ('summary', summaries.index)]
+                if len(cases) % 2:
+                    indexes.reverse()
+                for label, index in indexes:
+                    started = time.perf_counter()
+                    methods[label] = combine([recent, search(index)])
+                    timings[label].append(1000*(time.perf_counter()-started))
+                methods['joint'] = combine([methods['full'], methods['summary']])
                 mentions = set(re.findall(r"[\w-]+(?:\.[\w-]+)+", prompt.casefold()))
                 named = {y for y in pool if names[y] & mentions}
                 methods['named_first'] = sorted(methods['recent_words'], key=lambda y: y not in named)
                 active = rank({y: max(history[y][-1][0].timestamp(), activity.get(y, 0)) for y in pool})
                 base = Counter({y: 1/(10+i) for i, y in enumerate(lexical)})
                 points = {k: match_points(pool, d, query) for k, d in fields.items()}
+                points_summary = match_points(pool, summaries.index, query)
+                methods['user_summary'] = rank(base + Counter({y: 1/(10+i) for i, y in enumerate(recent)}) + points_summary)
                 for clock, order in [('user', recent), ('activity', active)]:
                     score = base + Counter({y: 1/(10+i) for i, y in enumerate(order)})
                     methods[clock] = rank(score)
@@ -187,8 +247,17 @@ def replay(rows, vectors, start, end, extra=None):
         for row in block:
             history[row[1]].append(row)
             docs[row[1]].update(words(row[3]))
+            if extra is not None:
+                full[row[1]].update(words(row[3]))
+                summaries.update(row[1], 'user', row[3])
             seen.add(row[3].casefold())
 
+    if extra is not None:
+        summaries.report()
+        for label, times in timings.items():
+            if times:
+                print(label, 'ranking median and p95 ms', statistics.median(times),
+                      sorted(times)[math.ceil(len(times)*0.95)-1])
     print(counts)
     assert len(cases) == counts['followups'] - sum(counts[k] for k in ('template/quote','short/repeat','small'))
 
@@ -205,6 +274,10 @@ def replay(rows, vectors, start, end, extra=None):
         agreed = [c for c in group if c[4]]
         print('recent and words agree', len(agreed), 'correct', sum(c[3]['recent'] == 1 for c in agreed))
         if extra is not None:
+            for k in (1, 5):
+                print('summary vs full gains/losses', k,
+                      sum(c[3]['summary'] <= k < c[3]['full'] for c in group),
+                      sum(c[3]['full'] <= k < c[3]['summary'] for c in group))
             print('name matches', sum(c[6] for c in group))
             for k in (1, 5):
                 print('reply gains/losses', k,
