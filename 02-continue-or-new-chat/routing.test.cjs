@@ -35,10 +35,15 @@ async function test(source) {
   return failures;
 }
 (async()=>{
-  for(const mode of process.argv.slice(3)){
+  const claude=process.argv[3]==="claude";
+  for(const mode of process.argv.slice(claude?4:3)){
     const source=mode==='before'?JSON.parse(fs.readFileSync(path.join(root,'routing-input.json'))).code:
-      JSON.parse(fs.readFileSync(path.join(root,'routing-trial',mode+'.json'))).answer;
+      JSON.parse(fs.readFileSync(path.join(root,claude?'routing-claude-trial':'routing-trial',mode+'.json'))).answer;
     const failures=await test(source);
+    if(mode==="note" && failures.length && source.includes('"advice"')){
+      const corrected=await test(source.replaceAll('"advice"','"usage-advice"'));
+      console.log("Diagnostic only, corrected worker name:",cases.length-corrected.length,"of",cases.length);
+    }
     console.log(mode,cases.length-failures.length,'of',cases.length,'failed checks',failures);
     if(failures.length)process.exitCode=1;
   }

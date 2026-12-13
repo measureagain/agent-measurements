@@ -5,16 +5,17 @@ import subprocess
 import sys
 import time
 
-from models import command, decode, private_directory, append, save
+from models import command, decode, private_directory, append, save, usage_check
 
 root = private_directory(Path(sys.argv[1]))
-model = 'gpt-6.1-terra'
-if sys.argv[2:] not in ([], ["routing"]):
+claude = sys.argv[2:] == ["routing", "claude"]
+model = "claude-sonnet-5-5" if claude else "gpt-6.1-terra"
+if not claude and sys.argv[2:] not in ([], ["routing"]):
     raise SystemExit("Expected private directory and optional routing argument")
 stage = "routing" if sys.argv[2:] else "picker"
 data = json.loads((root/f'{stage}-input.json').read_text())
 assert 0 < len(data['history']) <= (13 if stage == 'routing' else 34)
-out = root/f'{stage}-trial'
+out = root/('routing-claude-trial' if claude else f'{stage}-trial')
 out.mkdir(mode=0o700)
 modes = ['fresh', 'full', 'note'] if stage == 'routing' else ['note', 'full', 'fresh']
 for mode in modes:
@@ -28,6 +29,8 @@ The native folder dialog is provided by POST /api/pick-folder?start=<URL encoded
 """
     prompt = instructions + """Earlier context:
 """ + extra + "\nCurrent code:\n" + data['code'] + "\nUser request:\n" + data['task']
+    if claude:
+        usage_check(root)
     cmd, _ = command(model,None)
     start = time.monotonic()
     record = dict(stage=stage,model=model,mode=mode,usage=None,cost=None)
