@@ -31,10 +31,33 @@ The November 23 to December 11 export contained 1,295 follow-ups in the measurem
 
 I used BM25 on earlier user messages, cosine similarity between the first 300 characters of the query and each last user message using the multilingual MiniLM model, and time of last user message. I summed 1 / (10 + zero-based rank) across the selected methods. Ties use sorted chat IDs. Local embeddings are independent of other messages. The script computes them in batches before the replay.
 
+## Do edited files and earlier replies help?
+
+I replayed the same messages without embeddings. I ranked chats by my earlier messages and when I last wrote to each chat. Then I added word matches in the paths of files the chat edited, the assistant's earlier replies, or both. Every search considered the same chats.
+
+| Signals | First of all results, 679 queries | First after a break, 117 queries | Among first five after a break, 117 queries |
+|---|---:|---:|---:|
+| My words and timing | 288 | 40 | 77 |
+| Add file paths | 228 | 31 | 74 |
+| Add replies | 284 | 40 | 86 |
+| Add both | 246 | 38 | 81 |
+
+After a break, adding replies fixed ten first choices and spoiled ten others. It brought the source into the first five for 20 messages and pushed it out for 11. Counting only the first break per chat, the first five contained the source 46 times out of 71, up from 41. Across all 679 queries this count fell from 525 to 506. Five is a reporting point. The script never stops at five.
+
+I also tried measuring time since the last message or edit by anyone. With reply text included, that found the source first 41 times after a break. In a separate check I moved exact filename matches ahead of the original results. Only 12 of the 117 messages matched any previously edited filename. First choices fell from 40 to 39 across the 117.
+
+To repeat without model calls, run the command below with the same private export and edit log.
+
+```sh
+python3 -B reverse.py "$RUN_DIR" --edits "$EDIT_LOG"
+```
+
+I used only timestamped replies and earlier edits, allowing an extra second for edits logged with whole-second timestamps. I reused the original edit exclusions and counted each relative path once per chat. Among the 117 delayed messages, the original chat had eligible file history for 80 and timed replies for 92. Each added field uses BM25 and the same reciprocal rank formula. Equal scores share rank within that field. Missing or unmatched fields give no vote. I tried the filename rule after seeing the path results. These comparisons reuse the same sample.
+
 ### I did not check
 
 - How often a suggestion would interrupt a genuinely new task.
 - Whether continuing would improve the finished work.
-- How transcript search or generated summaries compare on this sample.
+- How search over individual passages or generated summaries compare on this sample.
 
 I assumed: The chat I used is a useful search target. I can switch topics inside a chat or have several chats that would work.

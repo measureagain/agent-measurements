@@ -43,7 +43,61 @@ def events(root):
                 yield datetime.fromisoformat(p["at"]), row["id"], row["cwd"], " ".join(p["text"].split())
 
 
-def replay(rows, vectors, start, end):
+def evidence(root, edits):
+    import experiment
+
+    manifest = json.loads((root / "manifest.json").read_text())
+    shared = [Path(f).parts for f in manifest["shared_files"]]
+    end = experiment.stamp(manifest["period"][1])
+    aliases = {}
+    for row in experiment.rows(root / "sessions.jsonl"):
+        if not row["lifecycle"]:
+            continue
+        sid = row["id"]
+        for alias in [sid, *row["ids"]]:
+            aliases[alias] = sid, Path(row["cwd"]).resolve()
+        for m in row["transcript"]:
+            ts = experiment.stamp(m.get("at"))
+            if m["role"] == "assistant" and ts < end:
+                yield ts, sid, "reply", m["text"]
+
+    for edit in experiment.rows(edits):
+        native = edit.get("session")
+        ts = experiment.stamp(edit.get("ts"))
+        if not native or native not in aliases or edit.get("backfill") or not ts < end:
+            continue
+        sid, cwd = aliases[native]
+        path = Path(edit.get("file") or "")
+        if path.is_relative_to(cwd) and not experiment.filter_reason(path, cwd, shared):
+            # Edit timestamps can be rounded down to seconds.
+            yield math.floor(ts) + 1, sid, "file", str(path.relative_to(cwd))
+
+
+def match_points(pool, docs, query):
+    """Only matches vote. Give equal scores the same reciprocal rank."""
+    avg = statistics.mean(docs[y].total() for y in pool) or 1
+    weights = {w: math.log((len(pool)+1)/(0.5+sum(w in docs[y] for y in pool))) for w in query}
+    scores = {}
+    terms = sorted(query)
+    for y in pool:
+        d = docs[y]
+        norm = 0.3 + 0.9*d.total()/avg
+        score = sum(weights[w]*d[w]*2.2/(d[w]+norm) for w in terms if d[w])
+        if score:
+            scores[y] = score
+    places = {}
+    for i, score in enumerate(sorted(scores.values(), reverse=True)):
+        places.setdefault(score, i)
+    return Counter({y: 1/(10+places[v]) for y, v in scores.items()})
+
+
+def replay(rows, vectors, start, end, extra=None):
+    fields = {k: defaultdict(Counter) for k in ("file", "reply")}
+    activity = {}
+    files = set()
+    names = defaultdict(set)
+    pending = iter(extra or ())
+    event = next(pending, None)
     history = defaultdict(list)
     docs = defaultdict(Counter)
     def words(p):
@@ -53,6 +107,17 @@ def replay(rows, vectors, start, end):
     cases = []
     counts = Counter()
     for t, block in groupby(rows, key=lambda row: row[0]):
+        while event and event[0] < t.timestamp():
+            ts, sid, kind, text = event
+            activity[sid] = ts
+            if kind == "file":
+                if (sid, text) not in files:
+                    files.add((sid, text))
+                    names[sid].add(Path(text).name.casefold())
+                    fields[kind][sid].update(words(re.sub(r"([a-z])([A-Z])", r"\1 \2", text)))
+            else:
+                fields[kind][sid].update(words(text))
+            event = next(pending, None)
         block = list(block)
         for _, x, folder, prompt in block:
             if not start <= t < end or not history.get(x):
@@ -100,8 +165,24 @@ def replay(rows, vectors, start, end):
             if vectors:
                 methods['all_three'] = combine(methods[k] for k in ('recent','meaning','words'))
             methods['recent_words'] = combine([recent, lexical])
+            named = set()
+            if extra is not None:
+                mentions = set(re.findall(r"[\w-]+(?:\.[\w-]+)+", prompt.casefold()))
+                named = {y for y in pool if names[y] & mentions}
+                methods['named_first'] = sorted(methods['recent_words'], key=lambda y: y not in named)
+                active = rank({y: max(history[y][-1][0].timestamp(), activity.get(y, 0)) for y in pool})
+                base = Counter({y: 1/(10+i) for i, y in enumerate(lexical)})
+                points = {k: match_points(pool, d, query) for k, d in fields.items()}
+                for clock, order in [('user', recent), ('activity', active)]:
+                    score = base + Counter({y: 1/(10+i) for i, y in enumerate(order)})
+                    methods[clock] = rank(score)
+                    for k, additions in points.items():
+                        methods[clock+'_'+k] = rank(score + additions)
+                    methods[clock+'_both'] = rank(score + points['file'] + points['reply'])
+                assert methods['user'] == methods['recent_words']
             orders = {k: r.index(x)+1 for k, r in methods.items()}
-            cases.append((x, age, len(pool), orders, recent[0] == lexical[0]))
+            cases.append((x, age, len(pool), orders, recent[0] == lexical[0],
+                          {k: bool(d[x]) for k, d in fields.items()}, bool(named)))
         # Add simultaneous messages only after scoring the whole timestamp.
         for row in block:
             history[row[1]].append(row)
@@ -123,6 +204,13 @@ def replay(rows, vectors, start, end):
               'median pool', statistics.median(c[2] for c in group))
         agreed = [c for c in group if c[4]]
         print('recent and words agree', len(agreed), 'correct', sum(c[3]['recent'] == 1 for c in agreed))
+        if extra is not None:
+            print('name matches', sum(c[6] for c in group))
+            for k in (1, 5):
+                print('reply gains/losses', k,
+                      sum(c[3]['user_reply'] <= k < c[3]['user'] for c in group),
+                      sum(c[3]['user'] <= k < c[3]['user_reply'] for c in group))
+            print('source coverage', {k: sum(c[5][k] for c in group) for k in fields})
         for method in group[0][3]:
             print(method, [sum(c[3][method] <= k for c in group) for k in (1, 3, 5)])
 
@@ -131,5 +219,10 @@ if __name__ == "__main__":
     root = Path(sys.argv[1])
     rows = sorted(events(root))
     texts = sorted({p[:300] for _, _, _, p in rows}, key=lambda p: (len(p), p))
-    vectors = vectors_for(root, texts, *sys.argv[2:]) if len(sys.argv) > 2 else {}
-    replay(rows, vectors, *map(datetime.fromisoformat, json.loads((root / "manifest.json").read_text())["period"]))
+    args = sys.argv[2:]
+    extra = None
+    if args[:1] == ["--edits"]:
+        extra = sorted(evidence(root, Path(args[1])))
+        args = args[2:]
+    vectors = vectors_for(root, texts, *args) if args else {}
+    replay(rows, vectors, *map(datetime.fromisoformat, json.loads((root / "manifest.json").read_text())["period"]), extra=extra)
