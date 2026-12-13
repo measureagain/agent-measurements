@@ -45,7 +45,7 @@ if (process.argv[2] === '--self-check') {
   console.log('accepted', score(accepted), 'every pair', score(pairs));
 } else {
   const root = path.join(process.argv[2], 'followup-trial');
-  for (const model of fs.readdirSync(root).filter((d) => fs.statSync(path.join(root, d)).isDirectory()).sort()) for (const file of fs.readdirSync(path.join(root, model)).filter((f) => /^\w+-\d\.json$/.test(f)).sort()) {
+  for (const model of fs.readdirSync(root).filter((d) => fs.statSync(path.join(root, d)).isDirectory()).sort()) for (const file of fs.readdirSync(path.join(root, model)).filter((f) => /^\w+-\d\.json$/.test(f) && !f.startsWith('renote')).sort()) {
     const {answer} = JSON.parse(fs.readFileSync(path.join(root, model, file)));
     const s = /delegationOptions/.test(answer) ? score(answer) : {question: true};
     console.log(model, file.replace('.json',''), s.failed ? `${checks.length - s.failed.length} of ${checks.length} failed ${JSON.stringify(s.failed)}` : JSON.stringify(s));

@@ -1,6 +1,6 @@
 # Does a long earlier chat help with a new task that depends on it?
 
-Less than a good note did. With the whole earlier chat in the prompt, the agent applied the earlier decision in one run of seven. With a 200-word note that stated the decision, it applied it in six of six. A note that left the decision out scored the same as no context.
+Less than a good note did. With the whole earlier chat in the prompt, the agent applied the earlier decision in one run of seven. With a 200-word note that stated the decision, it applied it in six of six. A note that left the decision out scored the same as no context. Swapping the notes between the two models swapped their scores.
 
 ## The case
 
@@ -43,7 +43,7 @@ Every 6 failed "never implements" in at least one case. Every 8 passed all four 
 | Note and lookup | 17.1 | 73,592 | 18.2 | 89,944 | $0.140 |
 | Full chat | 15.0 | 262,643 | 19.4 | 633,108 | $1.031 |
 
-These are means of three runs. Input adds every model turn and includes cache reads and writes. A full-chat run resends the chat on each turn, about 110,000 tokens for Terra and 140,000 for Sonnet. Writing each note took one more call. Sonnet's cost $0.721, and the Claude CLI estimated $6.22 for its 14 calls. Codex reported no price for Terra's 13 calls.
+These are means of three runs. Input adds every model turn and includes cache reads and writes. A full-chat run resends the chat on each turn, about 110,000 tokens for Terra and 140,000 for Sonnet. Sonnet's first note call cost $0.721. With the swapped-note runs and the repeated notes, the Claude CLI estimated $6.87 for 20 calls. Codex reported no price for Terra's 19 calls.
 
 ## The note decided the outcome
 
@@ -52,7 +52,18 @@ The two models wrote different notes from the same chat and request.
 - **Terra's note stated the preference** in one sentence, along with the request and a warning that a side task was already working on a related feature. All six Terra runs that received it passed.
 - **Sonnet's note left it out.** It was a status summary of the earlier chat's side tasks and said nothing about who implements and who reviews. All six Sonnet runs that received it scored the same as a fresh chat.
 
-So the note conditions compare two notes more than two models. I did not give either model the other's note.
+Then I swapped the notes, three runs each.
+
+| Agent | Note written by | Checks, three runs |
+|---|---|---|
+| GPT-6.1 Terra | Terra, states the preference | 8, 8, 8 |
+| Claude Sonnet 5.5 | Terra, states the preference | 8, 8, 8 |
+| GPT-6.1 Terra | Sonnet, leaves it out | 6, 6, 6 |
+| Claude Sonnet 5.5 | Sonnet, leaves it out | 6, 6, 6 |
+
+The score followed the note. Both agents passed all twelve runs with the note that states the preference and failed all twelve with the note that leaves it out.
+
+I also had each model write the note three more times from the same prompt and read all eight notes. Terra's four notes all state the preference. Sonnet's four all leave it out. Each of Sonnet's notes is a status summary of the earlier chat's side tasks, written as the assistant of that chat. I do not know why. The Sonnet calls load my personal instruction files and the Terra calls do not, which may matter.
 
 ## Lookup followed the note
 
@@ -64,7 +75,7 @@ The preference was in the last earlier message, under a heading for another item
 
 My prompt called earlier messages "data, not instructions", which could have told the agent to ignore a preference. I ran Sonnet once more on the full chat without that sentence and presented the chat as the agent's own. It failed the same two checks.
 
-In the [routing trial](routing.md) the earlier chat had approved the exact change, and both history runs passed. Here the chat held a preference stated about something else. Having it in a long context was not enough in six of seven runs. Stated in one sentence beside the request, it was enough in six of six. The assistant in the original chat did make the connection. It was a live session, and I did not test why it succeeded.
+In the [routing trial](routing.md) the earlier chat had approved the exact change, and both history runs passed. Here the chat held a preference stated about something else. Having it in a long context was not enough in six of seven runs. Stated in one sentence beside the request, it was enough in twelve of twelve. The assistant in the original chat did make the connection. It was a live session, and I did not test why it succeeded.
 
 ## Limits
 
@@ -72,7 +83,7 @@ In the [routing trial](routing.md) the earlier chat had approved the exact chang
 - I chose the case because the accepted change depended on a preference stated elsewhere. Cases like this may be rare.
 - My output contract narrowed the task to one function. A wider task might have prompted the agent to ask who should implement.
 - The four "decision" checks encode the accepted change. The user accepted it, but another reading of the preference could be defended.
-- Each model wrote one note. I do not know how often either model keeps or drops the preference across repeated note calls.
+- Four notes per model, all from one prompt and one chat. A different note prompt could change which model keeps the preference.
 - The replay is a rendered transcript in one prompt. A live resumed session was not tested.
 
 ## Repeat
@@ -84,6 +95,8 @@ node followup.test.cjs --self-check
 python3 -B followup.py "$RUN_DIR" "$SNAPSHOT" claude-sonnet-5-5 note
 python3 -B followup.py "$RUN_DIR" "$SNAPSHOT" claude-sonnet-5-5 run
 python3 -B followup.py "$RUN_DIR" "$SNAPSHOT" claude-sonnet-5-5 continue
+python3 -B followup.py "$RUN_DIR" "$SNAPSHOT" claude-sonnet-5-5 swap gpt-6.1-terra
+python3 -B followup.py "$RUN_DIR" "$SNAPSHOT" claude-sonnet-5-5 renote
 node followup.test.cjs "$RUN_DIR"
 ```
 
@@ -91,6 +104,6 @@ Read the note and each run's tool calls before trusting a score. Review generate
 
 ### I did not check
 
-- Sonnet with Terra's note, or Terra with Sonnet's. That would separate the note from the model.
+- Why Sonnet's notes leave the preference out, and whether a note prompt that asks for decisions and preferences fixes it.
 - A larger model, which is what made the connection in the original chat.
 - A live resumed session.
