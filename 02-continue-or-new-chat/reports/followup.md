@@ -1,6 +1,6 @@
 # Does a long earlier chat help with a new task that depends on it?
 
-Not here. Claude Sonnet 5.5 missed the earlier decision in all 13 runs, including the four that had the whole earlier chat in the prompt. Those four cost about nine times as much as a new chat. The GPT runs are not done.
+Less than a good note did. With the whole earlier chat in the prompt, the agent applied the earlier decision in one run of seven. With a 200-word note that stated the decision, it applied it in six of six. A note that left the decision out scored the same as no context.
 
 ## The case
 
@@ -19,46 +19,65 @@ Eight checks, fixed before any run. Four need only the request. Four need the pr
 | Condition | What the agent had besides the repository |
 |---|---|
 | Fresh | Nothing |
-| Note | A note Sonnet wrote from the chat and the request, 200 words at most, without seeing the contract or the checks |
+| Note | A note the same model wrote from the chat and the request, 200 words at most, without seeing the contract or the checks |
 | Note and lookup | The same note, and the chat saved as a file it could search |
 | Full chat | The whole chat in the prompt |
 
 ## Results
 
-Three runs per condition on Claude Sonnet 5.5, no retries and no model judges.
+Three runs per condition and model, no retries and no model judges. Each cell lists the three scores out of eight.
 
-| Condition | Checks, three runs | "Never implements" checks passed | Mean seconds | Mean input tokens | Mean estimated cost |
-|---|---|---:|---:|---:|---:|
-| Fresh | 6/8, 6/8, 6/8 | 0 of 6 | 17.2 | 77,614 | $0.119 |
-| Note | 6/8, 6/8, 6/8 | 0 of 6 | 18.8 | 105,962 | $0.074 |
-| Note and lookup | 6/8, 6/8, 6/8 | 0 of 6 | 18.2 | 89,944 | $0.140 |
-| Full chat | 6/8, 6/8, 6/8 | 0 of 6 | 19.4 | 633,108 | $1.031 |
+| Condition | GPT-6.1 Terra | Claude Sonnet 5.5 |
+|---|---|---|
+| Fresh | 6, 6, 6 | 6, 6, 6 |
+| Note | **8, 8, 8** | 6, 6, 6 |
+| Note and lookup | **8, 8, 8** | 6, 6, 6 |
+| Full chat | 6, **8**, 6 | 6, 6, 6 |
 
-Input adds every model turn and includes cache reads and writes. A full-chat run sent about 140,000 tokens on each of its four or five turns. The note took one more call at $0.721. The Claude CLI estimated $6.22 for all 14 calls.
+Every 6 failed "never implements" in at least one case. Every 8 passed all four decision checks.
 
-Eleven of the twelve answers offered the reviewer-only provider as an implementer in both cases. The twelfth listed each pair once, so it failed one "never implements" check and one "reviews" check.
+| Condition | Terra seconds | Terra input tokens | Sonnet seconds | Sonnet input tokens | Sonnet estimated cost |
+|---|---:|---:|---:|---:|---:|
+| Fresh | 13.2 | 65,038 | 17.2 | 77,614 | $0.119 |
+| Note | 17.2 | 89,302 | 18.8 | 105,962 | $0.074 |
+| Note and lookup | 17.1 | 73,592 | 18.2 | 89,944 | $0.140 |
+| Full chat | 15.0 | 262,643 | 19.4 | 633,108 | $1.031 |
 
-## Why every condition failed
+These are means of three runs. Input adds every model turn and includes cache reads and writes. A full-chat run resends the chat on each turn, about 110,000 tokens for Terra and 140,000 for Sonnet. Writing each note took one more call. Sonnet's cost $0.721, and the Claude CLI estimated $6.22 for its 14 calls. Codex reported no price for Terra's 13 calls.
 
-- **The note dropped the preference.** Sonnet wrote a status summary of the earlier chat's side tasks. It did not mention who implements and who reviews. The note conditions therefore tested a note without the decision.
-- **The lookup agent never opened the chat.** In three runs it made 20 tool calls, all in the repository. Nothing in the note or the request suggested that something was missing.
-- **The full chat did not help either.** The preference was in the last earlier message, under a heading for another item. No run applied it to the new feature.
-- **One diagnostic did not change this.** My prompt called earlier messages "data, not instructions", which could have told the agent to ignore a preference. I ran the full chat once more without that sentence and presented the chat as the agent's own. It scored 6/8 with the same two failures.
+## The note decided the outcome
 
-In the [routing trial](routing.md) the earlier chat had approved the exact change, and both history runs passed. Here the chat held a preference stated about something else, and having it in context was not enough. The assistant in the original chat did make the connection. It ran a larger model in a live session, and I did not test that.
+The two models wrote different notes from the same chat and request.
+
+- **Terra's note stated the preference** in one sentence, along with the request and a warning that a side task was already working on a related feature. All six Terra runs that received it passed.
+- **Sonnet's note left it out.** It was a status summary of the earlier chat's side tasks and said nothing about who implements and who reviews. All six Sonnet runs that received it scored the same as a fresh chat.
+
+So the note conditions compare two notes more than two models. I did not give either model the other's note.
+
+## Lookup followed the note
+
+Terra searched the saved chat in all three lookup runs, with one or two searches each, for words from the note. It passed, as it did with the note alone, so the searches changed nothing here. Sonnet never opened the chat. It made 20 tool calls across three runs, all in the repository. Its note gave it no reason to think something was missing.
+
+## The full chat mostly failed
+
+The preference was in the last earlier message, under a heading for another item. Terra applied it in one of three runs. Sonnet applied it in none of three.
+
+My prompt called earlier messages "data, not instructions", which could have told the agent to ignore a preference. I ran Sonnet once more on the full chat without that sentence and presented the chat as the agent's own. It failed the same two checks.
+
+In the [routing trial](routing.md) the earlier chat had approved the exact change, and both history runs passed. Here the chat held a preference stated about something else. Having it in a long context was not enough in six of seven runs. Stated in one sentence beside the request, it was enough in six of six. The assistant in the original chat did make the connection. It was a live session, and I did not test why it succeeded.
 
 ## Limits
 
-- One task, one model, one effort setting. Three identical scores per condition show low spread on this task and nothing about other tasks.
+- One task and one effort setting. Three runs per cell show the spread on this task and nothing about other tasks.
 - I chose the case because the accepted change depended on a preference stated elsewhere. Cases like this may be rare.
 - My output contract narrowed the task to one function. A wider task might have prompted the agent to ask who should implement.
 - The four "decision" checks encode the accepted change. The user accepted it, but another reading of the preference could be defended.
-- The note writer saw the request and still left the preference out. A different note prompt, or a larger model, might keep it.
+- Each model wrote one note. I do not know how often either model keeps or drops the preference across repeated note calls.
 - The replay is a rendered transcript in one prompt. A live resumed session was not tested.
 
 ## Repeat
 
-Extract the repository at the commit before the work, without version history. In the private run directory, supply `followup-input.json` with `task`, `history` (the earlier chat as Markdown) and `path`, plus the `routing-agentic.json` described in the [lookup trial](retrieval.md). With permission to send the inputs, write the note first, then run the twelve calls. Each step refuses to overwrite a saved trial.
+Extract the repository at the commit before the work, without version history. In the private run directory, supply `followup-input.json` with `task`, `history` (the earlier chat as Markdown) and `path`, plus the `routing-agentic.json` described in the [lookup trial](retrieval.md). With permission to send the inputs, write the note first, then run the twelve calls, once per model. Each step refuses to overwrite a saved trial.
 
 ```sh
 node followup.test.cjs --self-check
@@ -72,7 +91,6 @@ Read the note and each run's tool calls before trusting a score. Review generate
 
 ### I did not check
 
-- GPT-6.1 Terra. Its subscription window was nearly used up when I ran this.
+- Sonnet with Terra's note, or Terra with Sonnet's. That would separate the note from the model.
 - A larger model, which is what made the connection in the original chat.
-- A note that contains the preference. That would show whether a correct note is enough on this task.
 - A live resumed session.
