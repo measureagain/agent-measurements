@@ -6,7 +6,7 @@ I counted two outcomes. A new chat can repeat a request, decision, plan or fix t
 
 [Run report](reports/2026-12-11.md) · [Prompts](prompt.md)
 
-Later trials compare finished work with and without the earlier chat: [folder picker](reports/picker.md), [routing decision](reports/routing.md) and [routing with lookup](reports/retrieval.md).
+Later trials compare finished work with and without the earlier chat: [folder picker](reports/picker.md), [routing decision](reports/routing.md) [routing with lookup](reports/retrieval.md) and [a new task after a long chat](reports/followup.md).
 
 ## Run it on another period
 
