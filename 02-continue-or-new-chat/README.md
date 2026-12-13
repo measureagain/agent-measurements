@@ -6,6 +6,8 @@ I counted two outcomes. A new chat can repeat a request, decision, plan or fix t
 
 [Run report](reports/2026-12-11.md) · [Prompts](prompt.md)
 
+Later trials compare finished work with and without the earlier chat: [folder picker](reports/picker.md), [routing decision](reports/routing.md) and [routing with lookup](reports/retrieval.md).
+
 ## Run it on another period
 
 Use Node.js 24 and Python 3.12. Pass the local paths to the session catalog parsers, session state, edit log, installed Transformers.js module entry point, and the cached embedding model. The export reads the session history and today's session metadata. It retains timestamped user prompts from the session logs or native transcripts. The source adapters for OpenCode and Gemini provide untimed turns for the retrospective judges when the source was last updated before the end of the period.

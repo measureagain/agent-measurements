@@ -40,5 +40,5 @@ node routing.test.cjs "$RUN_DIR" claude full note
 
 ### I did not check
 
-- Whether the models would find the identifier themselves with access to the caller or a chance to ask a follow-up.
+- Whether the models would find the identifier after a follow-up question. The [lookup trial](retrieval.md) covers access to the caller.
 - Whether live resumed chats perform like these replays of prior messages.

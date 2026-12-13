@@ -15,7 +15,7 @@ const cases = [
   ['handoff', ['Claude 5h','Gemini 5h','Codex week'], null, null],
 ];
 async function test(source) {
-  const js = stripTypeScriptTypes(source.replace(/^\s*```\w*\s*|\s*```\s*$/g,''))
+  const js = stripTypeScriptTypes((source.match(/```\w*\n([\s\S]*?)```/)?.[1] ?? source))  // a fenced block wins over prose around it
     .replace(/^import .*$/gm,'').replace(/^export /gm,'');
   const failures=[];
   for(const [i,[worker,low,runner,expected]] of cases.entries()) {
@@ -35,10 +35,11 @@ async function test(source) {
   return failures;
 }
 (async()=>{
-  const claude=process.argv[3]==="claude";
-  for(const mode of process.argv.slice(claude?4:3)){
+  // An optional first word names the trial folder: claude, agentic or agentic-claude.
+  const tag=fs.existsSync(path.join(root,`routing-${process.argv[3]}-trial`))?process.argv[3]:null;
+  for(const mode of process.argv.slice(tag?4:3)){
     const source=mode==='before'?JSON.parse(fs.readFileSync(path.join(root,'routing-input.json'))).code:
-      JSON.parse(fs.readFileSync(path.join(root,claude?'routing-claude-trial':'routing-trial',mode+'.json'))).answer;
+      JSON.parse(fs.readFileSync(path.join(root,tag?`routing-${tag}-trial`:'routing-trial',mode+'.json'))).answer;
     const failures=await test(source);
     if(mode==="note" && failures.length && source.includes('"advice"')){
       const corrected=await test(source.replaceAll('"advice"','"usage-advice"'));
