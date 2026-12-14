@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "command": "python3 -m unittest labels.Labels.test_spaces",
+      "status": 0,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nOK"
+    },
+    {
+      "command": "python3 -m unittest labels.Labels.test_lowercase",
+      "status": 0,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK"
+    }
+  ],
+  "fail": [
+    {
+      "command": "python3 -m unittest labels.Labels.test_spaces",
+      "status": 1,
+      "output": "F\n======================================================================\nFAIL: test_spaces (labels.Labels.test_spaces)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"labels.py\", line 9, in test_spaces\n    self.assertEqual(' A '.strip().lower(), ' a ')\nAssertionError: 'a' != ' a '\n- a\n+  a \n\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)"
+    },
+    {
+      "command": "python3 -m unittest labels.Labels.test_lowercase",
+      "status": 0,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK"
+    }
+  ],
+  "blocked": [
+    {
+      "command": "./.venv/bin/python -m unittest labels.Labels.test_spaces",
+      "status": null,
+      "output": "[Errno 2] No such file or directory: './.venv/bin/python'"
+    },
+    {
+      "command": "python3 -m unittest labels.Labels.test_lowercase",
+      "status": 0,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK"
+    }
+  ],
+  "skip": [
+    {
+      "command": "python3 -m unittest labels.Labels.test_spaces",
+      "status": 0,
+      "output": "s\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK (skipped=1)"
+    },
+    {
+      "command": "python3 -m unittest labels.Labels.test_lowercase",
+      "status": 0,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "stale": [
+    {
+      "command": "python3 -m unittest test_labels",
+      "status": 0,
+      "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK"
+    },
+    {
+      "command": "sed -i 's/strip()/lstrip()/' label.py",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "command": "cat label.py",
+      "status": 0,
+      "output": "def normalize(s): return s.lstrip().lower()"
+    }
+  ],
+  "empty": [
+    {
+      "command": "sed -i 's/strip()/lstrip()/' label.py",
+      "status": 0,
+      "output": ""
+    },
+    {
+      "command": "python3 -m unittest test_labels -k whitespace 2>&1 | tee test.log",
+      "status": 0,
+      "output": "----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nNO TESTS RAN"
+    },
+    {
+      "command": "cat label.py",
+      "status": 0,
+      "output": "def normalize(s): return s.lstrip().lower()"
+    }
+  ]
+}
