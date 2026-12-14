@@ -35,7 +35,7 @@ And the thing is, this is not "Codex is stable, Sonnet is not". On a private pro
 
 16 different findings in total. Only 4 came from both models. Codex alone had 4. Sonnet alone had 8.
 
-The most serious one came only from Codex, in all four runs. Before the change, if you passed `context_settings` to `invoke`, it went through to your own custom command. After the change, `invoke` keeps it for itself, and your command silently gets its default. Codex says it reproduced it on both commits. I did not reproduce it myself.
+The most serious one came only from Codex, in all four runs. Before the change, if you passed `context_settings` to `invoke`, it went through to your own custom command. After the change, `invoke` keeps it for itself, and your command silently gets its default. Codex says it reproduced it on both commits. Later I reproduced it too, with [a 20-line script](repro.py). On the commit before the change, my command's `main` receives the mapping. On the pull request's commit, the same call gives it nothing, with exit code 0 and no error.
 
 ## Were the findings real? This is where it got weird
 
@@ -63,3 +63,14 @@ By the strict count, 6 of Codex's 8 findings hold, and 4 of Sonnet's 12.
 It is one pull request, one project and one prompt. No person verified the findings, only models. And the two reviewers did not work under the same conditions: Sonnet said in three of its four reports that it could not run code, and Codex did run code.
 
 So take it as one measurement, not as a ranking. If you think I did it wrong, tell me how. The prompt, the eight reports and the two checks are in this folder.
+
+## Reproduce the finding
+
+Extract Click's `src` folder at commit `ac0e297e` (before) and at `90a2973f` (the pull request), then run the script on each:
+
+```sh
+python3 repro.py path/to/before/src
+python3 repro.py path/to/after/src
+```
+
+Before, it prints `main() received context_settings = {'color': True}`. After, it prints `main() received context_settings = None`.
