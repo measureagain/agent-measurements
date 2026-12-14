@@ -12,7 +12,7 @@ I took a public pull request, so anyone can check me: [number 3896 of Click](htt
 
 Two reviewers, Codex (`gpt-6.2-sol`, medium effort) and Claude Sonnet 5.5. Same prompt for both. Four runs each. Nothing changed between runs.
 
-Then the findings got matched one by one. Same problem in the same place counts as the same finding. To be honest about it, an agent did the matching, not me. I read the result.
+Then the findings got matched one by one. Same problem in the same place counts as the same finding. To be honest about it, I did part of the matching and an agent did part.
 
 ## What came back
 
