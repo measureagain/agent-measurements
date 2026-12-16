@@ -11,6 +11,8 @@ I'm a developer documenting how I build, test and improve my own AI-assisted cod
 | [Should I switch models for a second review?](03-two-reviews/README.md) | On the same Click patch, using both models covered 10.6 distinct topics on average. Two Codex reviews covered 7.8 and two Sonnet reviews covered 8.5. | Scheduled Dec 16 | [Recount the reviews](03-two-reviews/README.md#how-to-check-it) |
 | [Which tests can my agent safely skip?](04-agents-md/README.md) | In the public example, the helper's test passed. Adding the test for code that calls it caught a broken cache key. | Scheduled Dec 18 | [Run the example](04-agents-md/README.md#try-the-example) |
 | [Should I ask for proof that tests passed?](test-evidence/README.md) | Asking raised the number of replies with every exact test command from 2 of 36 to 36 of 36. Both groups described the outcomes correctly. | Report only | [Replay six logs](test-evidence/README.md#recount-or-repeat) |
+| [Can I split my agent rules into two files?](06-instruction-files/README.md) | All 24 replies recalled the direct code. Only 3 recalled the second code, all in Claude Agent ACP at the project root. | Report only | [Try both folders](06-instruction-files/README.md#try-it) |
+| [Should I trim files to speed up Claude?](07-prompt-length/README.md) | With mostly cached input, removing two files saved a median of 38 ms in 12 comparisons. | Report only | [Repeat the comparison](07-prompt-length/README.md#repeat-the-comparison) |
 
 ## Try one in a minute
 
