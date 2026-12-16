@@ -1,5 +1,7 @@
 # I ran the same AI code review four times. It was not the same review.
 
+[Watch episode 1](https://youtu.be/H4Jawtt6P34) · [All experiments](../README.md)
+
 I work with coding agents all day. Reviews, mostly. One model reviews the code, another one reviews it again, and I read what comes out.
 
 At some point I noticed something that bothered me. When two models found different problems, I took it as "this model is better at this". But I had never asked the obvious question. If I run the same model again, with the same prompt, on the same code, do I get the same review?

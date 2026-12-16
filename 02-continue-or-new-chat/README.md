@@ -1,5 +1,7 @@
 # Should I continue the old chat or start a new one?
 
+[Watch episode 2](https://youtu.be/BghRu3R2WNM) · [All experiments](../README.md)
+
 I run several coding chats at once. Sometimes the new chat repeats work I already settled. Sometimes two chats touch the same file because they are doing different jobs. I used my session logs and git history to tell those cases apart.
 
 I counted two outcomes. A new chat can repeat a request, decision, plan or fix the older chat had already settled. Two chats can also edit the same file within 30 minutes for the same work. A shared file can be a coincidence. In one rewritten example, a chat made a text box resizable while another added keyboard navigation. Both changed the text box code.
