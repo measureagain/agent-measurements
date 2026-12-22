@@ -13,6 +13,7 @@ I'm a developer documenting how I build, test and improve my own AI-assisted cod
 | [Should I ask for proof that tests passed?](test-evidence/README.md) | Asking raised the number of replies with every exact test command from 2 of 36 to 36 of 36. Both groups described the outcomes correctly. | Report only | [Replay six logs](test-evidence/README.md#recount-or-repeat) |
 | [Can I split my agent rules into two files?](06-instruction-files/README.md) | All 24 replies recalled the direct code. Only 3 recalled the second code, all in Claude Agent ACP at the project root. | Report only | [Try both folders](06-instruction-files/README.md#try-it) |
 | [Should I trim files to speed up Claude?](07-prompt-length/README.md) | With mostly cached input, removing two files saved a median of 38 ms in 12 comparisons. | Report only | [Repeat the comparison](07-prompt-length/README.md#repeat-the-comparison) |
+| [Can I stop after the first test my agent picks?](08-ten-bugs/README.md) | Out of ten bugs, Claude's first picks caught seven and Codex's caught eight. Their first two picks caught eight and ten. Each model chose from three tests per bug. | Report only | [Recount the results](08-ten-bugs/README.md#recount-the-results) |
 
 ## Try one in a minute
 
