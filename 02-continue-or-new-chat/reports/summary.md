@@ -61,7 +61,7 @@ Written December 13, 2026. Each section links the report with the method, the nu
 - With the whole chat in the prompt, the agent applied the preference in one run of seven.
 - Terra wrote a 200-word note that stated the preference. All six Terra runs that received it passed.
 - Sonnet wrote a note that left it out. All six Sonnet runs that received it scored the same as a new chat with nothing.
-- Swapping the notes swapped the scores. Both models passed 12 of 12 runs with Terra's note and failed 12 of 12 with Sonnet's.
+- Swapping the notes swapped the scores. Without chat lookup, the two models together passed 6 of 6 runs with Terra's note and failed 6 of 6 with Sonnet's.
 - Asked three more times, Terra stated the preference in every note and Sonnet left it out of every note, four of four each.
 - Sonnet never opened the saved chat, because its note gave no hint that something was missing.
 - The whole chat used four to eight times the input tokens of a new chat. On Sonnet it cost about $1.03 a run against $0.12.

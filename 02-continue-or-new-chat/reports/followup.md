@@ -61,7 +61,9 @@ Then I swapped the notes, three runs each.
 | GPT-6.1 Terra | Sonnet, leaves it out | 6, 6, 6 |
 | Claude Sonnet 5.5 | Sonnet, leaves it out | 6, 6, 6 |
 
-The score followed the note. Both agents passed all twelve runs with the note that states the preference and failed all twelve with the note that leaves it out.
+The score followed the note. Without chat lookup, the two agents together passed six of six runs with the note that states the preference and failed six of six with the note that leaves it out. Each note also had three runs with lookup, and those gave the same result.
+
+Corrected December 26, 2026. An earlier version of this report, and the episode 2 video, counted twelve runs per note.
 
 I also had each model write the note three more times from the same prompt and read all eight notes. Terra's four notes all state the preference. Sonnet's four all leave it out. Each of Sonnet's notes is a status summary of the earlier chat's side tasks, written as the assistant of that chat. I do not know why. The Sonnet calls load my personal instruction files and the Terra calls do not, which may matter.
 
@@ -75,7 +77,7 @@ The preference was in the last earlier message, under a heading for another item
 
 My prompt called earlier messages "data, not instructions", which could have told the agent to ignore a preference. I ran Sonnet once more on the full chat without that sentence and presented the chat as the agent's own. It failed the same two checks.
 
-In the [routing trial](routing.md) the earlier chat had approved the exact change, and both history runs passed. Here the chat held a preference stated about something else. Having it in a long context was not enough in six of seven runs. Stated in one sentence beside the request, it was enough in twelve of twelve. The assistant in the original chat did make the connection. It was a live session, and I did not test why it succeeded.
+In the [routing trial](routing.md) the earlier chat had approved the exact change, and both history runs passed. Here the chat held a preference stated about something else. Having it in a long context was not enough in six of seven runs. Stated in one sentence beside the request, it was enough in six of six, and in three of three more with lookup. The assistant in the original chat did make the connection. It was a live session, and I did not test why it succeeded.
 
 ## Limits
 
